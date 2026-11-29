@@ -89,6 +89,13 @@ export interface RunEvent {
   created_at: string;
 }
 
+export interface ShareLink {
+  id: string;
+  version_id: string;
+  created_at: string;
+  revoked_at: string | null;
+}
+
 export interface ProjectRecord {
   id: string;
   owner_id: string;

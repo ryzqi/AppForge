@@ -6,6 +6,18 @@ import { requireProject, requireUser } from '@/lib/services/auth';
 
 const shareSchema = z.object({ versionId: z.string().uuid().optional() });
 
+export async function GET(_request: Request, { params }: { params: Promise<{ projectId: string }> }) {
+  try {
+    const { projectId } = await params;
+    const { supabase } = await requireUser();
+    await requireProject(supabase, projectId);
+    // Tokens are hashed at rest, so a link's URL can never be shown again; this lists them for revocation only.
+    const { data, error } = await supabase.from('project_shares').select('id,version_id,created_at,revoked_at').eq('project_id', projectId).order('created_at', { ascending: false }).limit(50);
+    if (error) throw error;
+    return NextResponse.json({ data: data ?? [] });
+  } catch (error) { return errorResponse(error); }
+}
+
 export async function POST(request: Request, { params }: { params: Promise<{ projectId: string }> }) {
   try {
     const { projectId } = await params;

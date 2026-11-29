@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { PreviewFrame, type SafePreviewFiles } from '@/components/preview/preview-frame';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
-import type { ArchitectureSpec, GeneratedFiles, ProductSpec, ProjectRecord, RunEvent, RunStatus } from '@/lib/types';
+import type { ArchitectureSpec, GeneratedFiles, ProductSpec, ProjectRecord, RunEvent, RunStatus, ShareLink } from '@/lib/types';
 
 type Version = { id: string; version_no: number; files: GeneratedFiles; change_summary: string | null; created_at: string; review?: { status?: string; summary?: string } | null };
 type Run = { id: string; status: RunStatus; current_stage: string; prd: ProductSpec | null; architecture: ArchitectureSpec | null; error_message?: string | null; lease_expires_at?: string | null; retry_count?: number };
@@ -57,6 +57,7 @@ export function ProjectWorkspace({ projectId, initialPrompt = '' }: { projectId:
   const [events, setEvents] = useState<RunEvent[]>([]);
   const [run, setRun] = useState<Run | null>(null);
   const [versions, setVersions] = useState<Array<{ id: string; version_no: number; change_summary: string | null; created_at: string }>>([]);
+  const [shares, setShares] = useState<ShareLink[]>([]);
   const [showHistory, setShowHistory] = useState(false);
   const [activeTab, setActiveTab] = useState<'preview' | 'code'>('preview');
   const [activeFile, setActiveFile] = useState<keyof GeneratedFiles>('index.html');
@@ -116,6 +117,19 @@ export function ProjectWorkspace({ projectId, initialPrompt = '' }: { projectId:
     if (!response.ok) throw new Error(result?.error?.message || 'Version history could not be loaded.');
     setVersions(result.data || []);
   }, [projectId]);
+
+  const loadShares = useCallback(async () => {
+    const response = await fetch(`/api/projects/${projectId}/share`, { cache: 'no-store' });
+    if (!response.ok) return;
+    const result = await response.json();
+    setShares(result.data || []);
+  }, [projectId]);
+
+  const openHistory = useCallback(() => {
+    setShowHistory(true);
+    void loadVersions().catch(() => undefined);
+    void loadShares();
+  }, [loadVersions, loadShares]);
 
   const consumeStream = useCallback(async (response: Response) => {
     if (!response.ok) {
@@ -290,13 +304,15 @@ export function ProjectWorkspace({ projectId, initialPrompt = '' }: { projectId:
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Share link could not be created.'); }
   }
 
-  async function revokeShare() {
-    if (!shareId) return;
+  async function revokeShare(targetId = shareId) {
+    if (!targetId) return;
     try {
-      const response = await fetch(`/api/projects/${projectId}/share`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shareId }) });
+      const response = await fetch(`/api/projects/${projectId}/share`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shareId: targetId }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result?.error?.message || 'Could not revoke share link.');
-      setShareUrl(''); setShareId(''); setNotice('Share link revoked.');
+      if (targetId === shareId) { setShareUrl(''); setShareId(''); }
+      await loadShares();
+      setNotice('Share link revoked.');
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Share link could not be revoked.'); }
   }
 
@@ -323,7 +339,7 @@ export function ProjectWorkspace({ projectId, initialPrompt = '' }: { projectId:
         </aside>
 
         <section className="workspace-center">
-          <header className="workspace-topbar"><div className="flex min-w-0 items-center gap-3"><button onClick={() => router.push('/')} className="rounded-lg p-2 text-slate-500 hover:bg-white/[.05] hover:text-slate-200"><ArrowLeft size={15}/></button><div className="min-w-0"><div className="truncate text-[12px] font-semibold text-slate-200">{project?.name || 'AppForge project'}</div><div className="mt-0.5 text-[9px] text-slate-500">{version ? `Saved version ${version.version_no}` : 'Your next idea starts here'}</div></div></div><div className="flex items-center gap-2"><button onClick={() => { setActiveTab('preview'); void loadProject(); }} className="rounded-lg p-2 text-slate-400 hover:bg-white/[.05]" title="Refresh preview"><RefreshCw size={14}/></button><button onClick={() => void deleteProject()} disabled={busy} className="hide-mobile rounded-lg p-2 text-slate-400 hover:bg-rose-300/10 hover:text-rose-200" title="Delete project"><Trash2 size={14}/></button><button onClick={() => { setShowHistory(true); void loadVersions(); }} className="hide-mobile secondary-cta !px-3 !py-2"><History size={13}/> History</button><button onClick={() => void shareProject()} disabled={!version} className="primary-cta !px-3 !py-2"><Share2 size={13}/> Share</button><button onClick={() => setMobileAgentOpen(true)} className="rounded-lg p-2 text-slate-400 hover:bg-white/[.05] lg:hidden"><PanelRight size={15}/></button></div></header>
+          <header className="workspace-topbar"><div className="flex min-w-0 items-center gap-3"><button onClick={() => router.push('/')} className="rounded-lg p-2 text-slate-500 hover:bg-white/[.05] hover:text-slate-200"><ArrowLeft size={15}/></button><div className="min-w-0"><div className="truncate text-[12px] font-semibold text-slate-200">{project?.name || 'AppForge project'}</div><div className="mt-0.5 text-[9px] text-slate-500">{version ? `Saved version ${version.version_no}` : 'Your next idea starts here'}</div></div></div><div className="flex items-center gap-2"><button onClick={() => { setActiveTab('preview'); void loadProject(); }} className="rounded-lg p-2 text-slate-400 hover:bg-white/[.05]" title="Refresh preview"><RefreshCw size={14}/></button><button onClick={() => void deleteProject()} disabled={busy} className="hide-mobile rounded-lg p-2 text-slate-400 hover:bg-rose-300/10 hover:text-rose-200" title="Delete project"><Trash2 size={14}/></button><button onClick={openHistory} className="hide-mobile secondary-cta !px-3 !py-2"><History size={13}/> History</button><button onClick={() => void shareProject()} disabled={!version} className="primary-cta !px-3 !py-2"><Share2 size={13}/> Share</button><button onClick={() => setMobileAgentOpen(true)} className="rounded-lg p-2 text-slate-400 hover:bg-white/[.05] lg:hidden"><PanelRight size={15}/></button></div></header>
 
           <div className="preview-toolbar"><div className="flex items-center gap-1"><button onClick={() => setActiveTab('preview')} className={`code-tab ${activeTab === 'preview' ? 'active' : ''}`}>Preview</button><button onClick={() => setActiveTab('code')} className={`code-tab ${activeTab === 'code' ? 'active' : ''}`}>Code</button></div><div className="flex items-center gap-2"><span className="hide-mobile text-[9px] text-slate-500">{version ? `v${version.version_no}` : 'No version yet'}</span><span className="mx-1 h-4 w-px bg-white/10"/><button onClick={() => setDevice('desktop')} className={`rounded-md p-1.5 ${device === 'desktop' ? 'bg-white/[.08] text-violet-200' : 'text-slate-500 hover:text-slate-200'}`} title="Desktop preview"><Monitor size={14}/></button><button onClick={() => setDevice('mobile')} className={`rounded-md p-1.5 ${device === 'mobile' ? 'bg-white/[.08] text-violet-200' : 'text-slate-500 hover:text-slate-200'}`} title="Mobile preview"><Smartphone size={14}/></button><button onClick={() => void loadProject()} className="rounded-md p-1.5 text-slate-500 hover:text-slate-200" title="Reload"><RefreshCw size={13}/></button></div></div>
 
@@ -356,7 +372,7 @@ export function ProjectWorkspace({ projectId, initialPrompt = '' }: { projectId:
         </aside>
       </div>
 
-      {showHistory ? <div className="fixed inset-0 z-40 flex justify-end bg-black/55" onClick={() => setShowHistory(false)}><div className="h-full w-full max-w-[390px] border-l border-white/10 bg-[#111722] p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}><div className="mb-5 flex items-center justify-between"><div><div className="text-[13px] font-semibold">Version history</div><p className="mt-1 text-[10px] text-slate-500">Restore creates a new version; history stays intact.</p></div><button onClick={() => setShowHistory(false)} className="rounded-lg p-2 text-slate-500 hover:bg-white/[.06]"><X size={15}/></button></div><div className="grid gap-2">{versions.map((item) => <div key={item.id} className="rounded-xl border border-white/[.08] bg-white/[.025] p-3"><div className="flex items-center justify-between"><strong className="text-[11px]">Version {item.version_no}</strong><span className="text-[9px] text-slate-600">{new Date(item.created_at).toLocaleString()}</span></div><p className="mt-2 text-[10px] leading-5 text-slate-400">{item.change_summary || 'Application snapshot'}</p>{item.id !== version?.id ? <button onClick={() => void restoreVersion(item.id)} className="secondary-cta mt-3 !px-3 !py-2 !text-[9px]"><RotateCcw size={11}/> Restore this version</button> : <span className="mt-3 inline-flex items-center gap-1 text-[9px] text-emerald-200"><CheckCircle2 size={11}/> Current version</span>}</div>)}{versions.length === 0 ? <p className="py-10 text-center text-[11px] text-slate-500">No saved versions yet.</p> : null}</div></div></div> : null}
+      {showHistory ? <div className="fixed inset-0 z-40 flex justify-end bg-black/55" onClick={() => setShowHistory(false)}><div className="h-full w-full max-w-[390px] border-l border-white/10 bg-[#111722] p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}><div className="mb-5 flex items-center justify-between"><div><div className="text-[13px] font-semibold">Version history</div><p className="mt-1 text-[10px] text-slate-500">Restore creates a new version; history stays intact.</p></div><button onClick={() => setShowHistory(false)} className="rounded-lg p-2 text-slate-500 hover:bg-white/[.06]"><X size={15}/></button></div><div className="grid gap-2">{versions.map((item) => <div key={item.id} className="rounded-xl border border-white/[.08] bg-white/[.025] p-3"><div className="flex items-center justify-between"><strong className="text-[11px]">Version {item.version_no}</strong><span className="text-[9px] text-slate-600">{new Date(item.created_at).toLocaleString()}</span></div><p className="mt-2 text-[10px] leading-5 text-slate-400">{item.change_summary || 'Application snapshot'}</p>{item.id !== version?.id ? <button onClick={() => void restoreVersion(item.id)} className="secondary-cta mt-3 !px-3 !py-2 !text-[9px]"><RotateCcw size={11}/> Restore this version</button> : <span className="mt-3 inline-flex items-center gap-1 text-[9px] text-emerald-200"><CheckCircle2 size={11}/> Current version</span>}</div>)}{versions.length === 0 ? <p className="py-10 text-center text-[11px] text-slate-500">No saved versions yet.</p> : null}</div><div className="mt-6"><div className="panel-label mb-2">Share links</div>{shares.length === 0 ? <p className="text-[10px] leading-5 text-slate-500">No links yet. Use <span className="text-slate-300">Share</span> in the toolbar — the URL is shown once at creation.</p> : <div className="grid gap-2">{shares.map((item) => <div key={item.id} className="flex items-center justify-between gap-3 rounded-lg border border-white/[.07] bg-white/[.02] px-3 py-2"><div className="min-w-0"><div className="text-[10px] text-slate-300">v{versions.find((entry) => entry.id === item.version_id)?.version_no ?? '—'} · {new Date(item.created_at).toLocaleDateString()}</div><div className="mt-0.5 text-[9px] text-slate-600">{item.revoked_at ? 'Revoked' : 'Active · URL is not stored, so it cannot be shown again'}</div></div>{item.revoked_at ? null : <button onClick={() => void revokeShare(item.id)} className="shrink-0 text-[9px] text-rose-200 underline">Revoke</button>}</div>)}</div>}</div></div></div> : null}
     </main>
   );
 }
