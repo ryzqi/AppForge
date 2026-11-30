@@ -84,6 +84,8 @@ export async function generateStructured<T extends z.ZodTypeAny>(options: {
       console.error('[ai-provider] request failed', {
         statusCode: (error as { statusCode?: number }).statusCode,
         name: error.name,
+        message: error.message.slice(0, 240),
+        cause: error.cause instanceof Error ? error.cause.message.slice(0, 240) : undefined,
       });
     }
     if (controller.signal.aborted) {
