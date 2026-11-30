@@ -73,7 +73,7 @@ AI_BASE_URL=https://api.openai.com/v1
 AI_MODEL=gpt-4o-mini
 ```
 
-`AI_BASE_URL` is optional for the default OpenAI endpoint. The provider uses Chat Completions for compatibility with OpenAI-style gateways. Use a compatible model/provider if your account does not have access to the default model. Never expose `AI_API_KEY` to the browser or commit it.
+`AI_BASE_URL` is optional for the default OpenAI endpoint. GPT-6 models use the Responses API for function tools, while other models use Chat Completions for compatibility with OpenAI-style gateways. A custom endpoint must support the API used by the selected model. Use a compatible model/provider if your account does not have access to the default model. Never expose `AI_API_KEY` to the browser or commit it.
 
 Generation budgets are bounded on purpose: `AI_MAX_OUTPUT_TOKENS` (default `8000`) caps a single model reply, `AI_REQUEST_TIMEOUT_MS` (default `55000`) caps one call, and the generated-file schema caps `index.html`/`styles.css`/`app.js` at 6k/9.5k/12.5k characters. Raise the output budget and the schema limits together, or the model reply gets truncated.
 

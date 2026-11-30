@@ -33,8 +33,11 @@ export function getModel() {
     apiKey,
     baseURL: process.env.AI_BASE_URL || undefined,
   });
-  // Chat Completions keeps compatibility with OpenAI-compatible gateways.
-  return provider.chat(process.env.AI_MODEL || 'gpt-4o-mini');
+  const modelId = process.env.AI_MODEL || 'gpt-4o-mini';
+  // GPT-6 function tools require the Responses API.
+  return /^gpt-6(?:[.-]|$)/.test(modelId)
+    ? provider.responses(modelId)
+    : provider.chat(modelId);
 }
 
 export async function generateStructured<T extends z.ZodTypeAny>(options: {
