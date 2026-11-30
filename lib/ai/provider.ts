@@ -80,14 +80,6 @@ export async function generateStructured<T extends z.ZodTypeAny>(options: {
     }
     return { object: toolCall.input as z.infer<T>, usage: result.usage };
   } catch (error) {
-    if (error instanceof Error && 'statusCode' in error) {
-      console.error('[ai-provider] request failed', {
-        statusCode: (error as { statusCode?: number }).statusCode,
-        name: error.name,
-        message: error.message.slice(0, 240),
-        cause: error.cause instanceof Error ? error.cause.message.slice(0, 240) : undefined,
-      });
-    }
     if (controller.signal.aborted) {
       throw new AITimeoutError(`The model did not finish within ${Math.round(timeoutMs / 1000)}s. Retry the run to continue.`);
     }
