@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { APICallError } from 'ai';
+import { APICallError, NoObjectGeneratedError, ToolChoiceViolationError } from 'ai';
 import { runArchitectAgent, runEngineerAgent, runProductAgent, runQAAgent } from '@/lib/agents';
 import { AIConfigurationError, AITimeoutError } from '@/lib/ai/provider';
 import { appendRunEvent, updateRun } from '@/lib/services/events';
@@ -19,8 +19,10 @@ function publicFailureMessage(error: unknown) {
     if (error.statusCode && error.statusCode >= 500) return 'The AI provider returned a transient server error. Resume the run to retry.';
     return 'The AI provider rejected the request. Resume the run; if it repeats, verify AI_MODEL and AI_BASE_URL.';
   }
-  if (error instanceof Error && /no object generated|did not return/i.test(error.message)) {
-    return 'The model reply was cut off or malformed before the files were complete. Resume the run to regenerate a smaller build.';
+  if (NoObjectGeneratedError.isInstance(error) || ToolChoiceViolationError.isInstance(error)) {
+    if (error.finishReason === 'length') return 'The model reply reached its output limit. Resume the run to retry, or request a smaller build.';
+    if (error.finishReason === 'content-filter') return 'The AI provider declined to generate this content. Revise the request and start a new run.';
+    return 'The model reply did not match the required JSON format or field limits. Resume the run to retry.';
   }
   const message = error instanceof Error ? error.message : 'The run failed unexpectedly.';
   return message.slice(0, 400);

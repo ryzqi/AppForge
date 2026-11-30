@@ -66,6 +66,8 @@ if (!packageJson.dependencies.next.startsWith('^16.') || !packageJson.dependenci
 }
 const aiProvider = readFileSync(new URL('../lib/ai/provider.ts', import.meta.url), 'utf8');
 const proxy = readFileSync(new URL('../proxy.ts', import.meta.url), 'utf8');
-if (!aiProvider.includes('generateText') || !aiProvider.includes('Output.object')) throw new Error('Structured AI output must use the AI SDK output contract.');
+if (!aiProvider.includes('generateText') || !aiProvider.includes('inputSchema: options.schema') || !aiProvider.includes('strict: true') || !aiProvider.includes("toolChoice: { type: 'tool', toolName: 'submit_result' }")) {
+  throw new Error('Structured AI output must use schema-validated, strict native tool calls.');
+}
 if (!proxy.includes('getClaims')) throw new Error('Supabase session refresh must use verified claims in the Next.js proxy.');
 console.log('AppForge security and persistence configuration checks passed.');

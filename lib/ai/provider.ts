@@ -1,5 +1,5 @@
 import { createOpenAI } from '@ai-sdk/openai';
-import { generateText, Output } from 'ai';
+import { generateText, NoObjectGeneratedError, tool } from 'ai';
 import type { z } from 'zod';
 
 export class AIConfigurationError extends Error {
@@ -49,9 +49,17 @@ export async function generateStructured<T extends z.ZodTypeAny>(options: {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const { output, usage } = await generateText({
+    const result = await generateText({
       model: getModel(),
-      output: Output.object({ schema: options.schema }),
+      tools: {
+        submit_result: tool({
+          description: 'Submit the complete structured result for this stage.',
+          inputSchema: options.schema,
+          strict: true,
+        }),
+      },
+      toolChoice: { type: 'tool', toolName: 'submit_result' },
+      providerOptions: { openai: { parallelToolCalls: false } },
       system: options.system,
       prompt: options.prompt,
       temperature: options.temperature ?? 0.2,
@@ -59,8 +67,18 @@ export async function generateStructured<T extends z.ZodTypeAny>(options: {
       abortSignal: controller.signal,
       maxRetries: 0,
     });
-    if (!output) throw new Error('The model returned no structured output.');
-    return { object: output as z.infer<T>, usage };
+    const toolCall = result.toolCalls[0];
+    if (!toolCall || toolCall.dynamic || toolCall.toolName !== 'submit_result') {
+      throw new NoObjectGeneratedError({
+        message: 'No object generated: the provider did not return valid structured tool arguments.',
+        text: result.text,
+        response: result.response,
+        usage: result.usage,
+        finishReason: result.finishReason,
+        cause: toolCall?.error instanceof Error ? toolCall.error : undefined,
+      });
+    }
+    return { object: toolCall.input as z.infer<T>, usage: result.usage };
   } catch (error) {
     if (controller.signal.aborted) {
       throw new AITimeoutError(`The model did not finish within ${Math.round(timeoutMs / 1000)}s. Retry the run to continue.`);
